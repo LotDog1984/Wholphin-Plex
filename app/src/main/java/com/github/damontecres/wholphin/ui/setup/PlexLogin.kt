@@ -149,7 +149,7 @@ class PlexLoginViewModel
                         _state.value = PlexLoginState.Error("Could not connect to ${server.name} using any of its addresses")
                         return@launchIO
                     }
-                    val current = plexAuthService.addServer(connection.uri, server.name, token, account)
+                    val current = plexAuthService.addServer(connection, server.name, token, account, server.connections)
                     navigationManager.reloadHome()
                     setupNavigationManager.navigateTo(SetupDestination.AppContent(current))
                 } catch (ex: Exception) {

@@ -2,6 +2,10 @@ package com.github.damontecres.wholphin.plex
 
 import android.content.Context
 import androidx.core.content.edit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -91,6 +95,51 @@ class PlexLocalStore(
     }
 
     fun tokenFor(server: String): String? = prefs.getString("token:$server", null)
+
+    /**
+     * Remember a Plex server's identity, the plex.tv account token and all of its addresses, keyed by its saved address
+     */
+    fun rememberServerInfo(
+        server: String,
+        machineId: String?,
+        accountToken: String?,
+        connections: List<PlexConnection>,
+    ) {
+        prefs.edit {
+            machineId?.let { putString("machine:$server", it) }
+            accountToken?.let { putString("account:$server", it) }
+            if (connections.isNotEmpty()) {
+                val arr =
+                    JsonArray(
+                        connections.map { c ->
+                            buildJsonObject {
+                                put("uri", c.uri)
+                                put("local", c.local)
+                                put("relay", c.relay)
+                                c.address?.let { put("address", it) }
+                                c.port?.let { put("port", it) }
+                            }
+                        },
+                    )
+                putString("connections:$server", arr.toString())
+            }
+        }
+    }
+
+    fun machineIdFor(server: String): String? = prefs.getString("machine:$server", null)
+
+    fun accountTokenFor(server: String): String? = prefs.getString("account:$server", null)
+
+    fun connectionsFor(server: String): List<PlexConnection> =
+        try {
+            prefs
+                .getString("connections:$server", null)
+                ?.let { plexJson.parseToJsonElement(it) as? JsonArray }
+                ?.mapNotNull { (it as? JsonObject)?.toPlexConnection() }
+                .orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
 
     companion object {
         private const val SEP = "\u0000"

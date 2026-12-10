@@ -6,11 +6,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import timber.log.Timber
@@ -33,6 +29,8 @@ data class PlexConnection(
     val uri: String,
     val local: Boolean,
     val relay: Boolean,
+    val address: String? = null,
+    val port: Int? = null,
 )
 
 data class PlexServerResource(
@@ -89,26 +87,7 @@ class PlexAuthService
 
         suspend fun getServers(token: String): List<PlexServerResource> =
             withContext(Dispatchers.IO) {
-                val arr =
-                    plexJson.parseToJsonElement(
-                        plexTv("GET", "/api/v2/resources", token, mapOf("includeHttps" to "1", "includeRelay" to "1", "includeIPv6" to "1")),
-                    ) as? JsonArray ?: JsonArray(emptyList())
-                arr
-                    .mapNotNull { it as? JsonObject }
-                    .filter { it.str("provides")?.split(',')?.contains("server") == true }
-                    .map { res ->
-                        PlexServerResource(
-                            name = res.str("name") ?: "Plex Media Server",
-                            clientIdentifier = res.str("clientIdentifier") ?: "",
-                            accessToken = res.str("accessToken"),
-                            owned = res.bool("owned") == true,
-                            connections =
-                                res.arr("connections").mapNotNull { c ->
-                                    val uri = c.str("uri") ?: return@mapNotNull null
-                                    PlexConnection(uri, c.bool("local") == true, c.bool("relay") == true)
-                                },
-                        )
-                    }
+                parsePlexResources(plexTv("GET", "/api/v2/resources", token, PlexConnectionResolver.RESOURCE_PARAMS))
             }
 
         /**
@@ -117,23 +96,9 @@ class PlexAuthService
         suspend fun findConnection(
             resource: PlexServerResource,
             token: String,
-        ): PlexConnection? =
-            coroutineScope {
-                val ordered = resource.connections.sortedWith(compareBy({ it.relay }, { !it.local }))
-                val results =
-                    ordered
-                        .map { conn ->
-                            async(Dispatchers.IO) {
-                                try {
-                                    val id = client.get(conn.uri, token, "/identity", timeoutSeconds = 6).str("machineIdentifier")
-                                    if (id == null || id == resource.clientIdentifier) conn else null
-                                } catch (ex: Exception) {
-                                    Timber.d("Plex connection %s failed: %s", conn.uri, ex.message)
-                                    null
-                                }
-                            }
-                        }.awaitAll()
-                results.firstOrNull { it != null }
+        ): String? =
+            withContext(Dispatchers.IO) {
+                pickBestConnection(client, resource.connections, token, resource.clientIdentifier.ifBlank { null }, timeoutSeconds = 6)
             }
 
         /**
@@ -144,6 +109,7 @@ class PlexAuthService
             serverName: String?,
             token: String,
             account: PlexAccount?,
+            connections: List<PlexConnection> = emptyList(),
         ): CurrentUser =
             withContext(Dispatchers.IO) {
                 val normalized = baseUrl.trim().trimEnd('/').toHttpUrl().toString().trimEnd('/')
@@ -154,6 +120,10 @@ class PlexAuthService
                 val name = serverName ?: root.str("friendlyName") ?: "Plex"
                 PlexSessionCache.machineIds[normalized] = machineId
                 PlexSessionCache.tokens[normalized] = token
+                shim.store.rememberToken(normalized, token)
+                // Saved so the best address can be picked again each time the app starts
+                shim.store.rememberServerInfo(normalized, machineId, account?.token, connections)
+                shim.connections.markResolved(normalized, normalized)
 
                 val serverId = PlexIds.serverId(machineId)
                 val url = PlexUrls.syntheticBaseUrl(normalized)

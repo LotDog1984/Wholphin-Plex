@@ -59,6 +59,7 @@ class PlexJellyfinShim(
 ) : Interceptor {
     val store = PlexLocalStore(context.applicationContext)
     val client = PlexClient(PlexClient.defaultHttpClient(), PlexClientInfo(clientIdentifier, deviceName))
+    val connections = PlexConnectionResolver(client, store)
 
     private val json =
         Json {
@@ -84,13 +85,15 @@ class PlexJellyfinShim(
         }
         val token =
             extracted ?: PlexSessionCache.tokens[base] ?: store.tokenFor(base)?.also { PlexSessionCache.tokens[base] = it }
-        val call = Call(base, token, segments, request, chain)
+        // The saved address identifies the server; requests go to the best address found since the app started
+        val call = Call(connections.effectiveBase(base), token, segments, request, chain)
         return try {
             call.route()
         } catch (ex: PlexHttpException) {
             Timber.w(ex, "Plex error for %s %s", request.method, segments.joinToString("/"))
             call.error(ex.code, ex.message ?: "Plex error")
         } catch (ex: java.io.IOException) {
+            connections.onRequestFailed(base, ex)
             throw ex
         } catch (ex: Exception) {
             Timber.e(ex, "Plex shim error for %s %s", request.method, segments.joinToString("/"))
@@ -113,8 +116,9 @@ class PlexJellyfinShim(
      */
     fun resolveExternalUrl(url: String): String {
         val httpUrl = url.toHttpUrlOrNull() ?: return url
-        val (base, segments) = PlexUrls.split(httpUrl) ?: return url
-        val token = PlexSessionCache.tokens[base] ?: store.tokenFor(base)
+        val (savedBase, segments) = PlexUrls.split(httpUrl) ?: return url
+        val token = PlexSessionCache.tokens[savedBase] ?: store.tokenFor(savedBase)
+        val base = connections.effectiveBase(savedBase)
         val path = "/" + segments.joinToString("/")
         val params = client.clientInfo.queryParams(token)
         if (segments.size >= 3 && segments[0].equals("Videos", true) && segments[2].startsWith("stream", true)) {
