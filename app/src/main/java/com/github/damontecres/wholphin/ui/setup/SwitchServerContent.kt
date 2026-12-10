@@ -106,10 +106,11 @@ private fun SwitchServerContentInternal(
     val focusRequesters =
         remember(state.servers.size) { List(state.servers.size + 1) { FocusRequester() } }
     var showAddServer by remember { mutableStateOf(false) }
+    var showPlexLogin by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf<JellyfinServer?>(null) }
     var focusedIndex by rememberInt(0)
     Box(
-        modifier = modifier.dimAndBlur(showAddServer || showDeleteDialog != null),
+        modifier = modifier.dimAndBlur(showAddServer || showPlexLogin || showDeleteDialog != null),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -273,7 +274,20 @@ private fun SwitchServerContentInternal(
         if (showAddServer) {
             AddServerDialog(
                 onDismissRequest = { showAddServer = false },
+                onPlexSignIn = {
+                    showAddServer = false
+                    showPlexLogin = true
+                },
                 viewModel = viewModel,
+            )
+        }
+
+        if (showPlexLogin) {
+            PlexLoginDialog(
+                onDismissRequest = {
+                    showPlexLogin = false
+                    viewModel.init()
+                },
             )
         }
     }
@@ -282,6 +296,7 @@ private fun SwitchServerContentInternal(
 @Composable
 private fun AddServerDialog(
     onDismissRequest: () -> Unit,
+    onPlexSignIn: () -> Unit,
     viewModel: SwitchServerViewModel,
 ) {
     val state by viewModel.state.collectAsState()
@@ -403,6 +418,12 @@ private fun AddServerDialog(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
                     Text(text = stringResource(R.string.enter_server_address))
+                }
+                TextButton(
+                    onClick = onPlexSignIn,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text(text = stringResource(R.string.plex_sign_in))
                 }
             } else {
                 // Show enter server address form

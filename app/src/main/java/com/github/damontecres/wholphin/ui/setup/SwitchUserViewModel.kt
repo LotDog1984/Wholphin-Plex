@@ -9,6 +9,7 @@ import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
+import com.github.damontecres.wholphin.plex.PlexUrls
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SetupDestination
@@ -304,7 +305,10 @@ class SwitchUserViewModel
             val api = jellyfin.createApi(server.url)
             val systemInfo by api.systemApi.getPublicSystemInfo()
             val serverVersion = systemInfo.version?.let { ServerVersion.fromString(it) }
-            return if (serverVersion == null) {
+            return if (PlexUrls.isPlexUrl(server.url)) {
+                // Plex servers are translated by the app, so their reported version is not meaningful
+                serverVersion to ServerVersionSupported.SUPPORTED
+            } else if (serverVersion == null) {
                 serverVersion to ServerVersionSupported.UNKNOWN
             } else if (serverVersion < WholphinApplication.minimumServerVersion) {
                 serverVersion to ServerVersionSupported.NOT_SUPPORTED

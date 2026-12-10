@@ -26,6 +26,8 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.data.model.SeriesTrackChoiceType
+import com.github.damontecres.wholphin.plex.PlexJellyfinShim
+import com.github.damontecres.wholphin.plex.PlexUrls
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.PlaylistCreationResult
@@ -188,23 +190,33 @@ class PlayExternalViewModel
                             .orEmpty()
                     val subtitleUrls =
                         externalSubtitles.map {
-                            val format = it.path?.let { File(it).extension } ?: "srt"
-                            api.subtitleApi
-                                .getSubtitleUrl(
-                                    routeItemId = itemId,
-                                    routeMediaSourceId = mediaSource.id!!,
-                                    routeIndex = it.index,
-                                    routeFormat = format,
-                                ).toUri()
+                            val deliveryUrl = it.deliveryUrl
+                            if (deliveryUrl != null && deliveryUrl.startsWith("/library/") && PlexUrls.isPlexUrl(api.baseUrl)) {
+                                // Plex: give the external player the real subtitle URL
+                                PlexJellyfinShim.resolveExternal(api.createUrl(deliveryUrl))!!.toUri()
+                            } else {
+                                val format = it.path?.let { File(it).extension } ?: "srt"
+                                api.subtitleApi
+                                    .getSubtitleUrl(
+                                        routeItemId = itemId,
+                                        routeMediaSourceId = mediaSource.id!!,
+                                        routeIndex = it.index,
+                                        routeFormat = format,
+                                    ).toUri()
+                            }
                         }
 
                     val uri =
-                        api.videoApi
-                            .getVideoStreamUrl(
-                                itemId = item.id,
-                                mediaSourceId = mediaSource.id,
-                                static = true,
-                            ).toUri()
+                        PlexJellyfinShim
+                            .resolveExternal(
+                                api.videoApi
+                                    .getVideoStreamUrl(
+                                        itemId = item.id,
+                                        mediaSourceId = mediaSource.id,
+                                        static = true,
+                                    ),
+                            )!!
+                            .toUri()
                     val playerId = prefs.appPreferences.playbackPreferences.externalPlayer
                     // Make sure player is available, user could have uninstalled it
                     val foundPlayer =

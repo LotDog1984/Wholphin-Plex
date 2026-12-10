@@ -38,6 +38,7 @@ import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.data.model.SeriesTrackChoiceType
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.mpv.MpvPlayer
+import com.github.damontecres.wholphin.plex.PlexJellyfinShim
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ShowNextUpWhen
@@ -708,7 +709,7 @@ class PlaybackViewModel
                 }
                 val source = response.mediaSources.firstOrNull()
                 source?.let { source ->
-                    val mediaUrl =
+                    val rawMediaUrl =
                         if (source.supportsDirectPlay) {
                             if (source.isRemote && source.path.isNotNullOrBlank()) {
                                 Timber.i("Playback is remote for source: %s", source.id)
@@ -728,6 +729,9 @@ class PlaybackViewModel
                         } else {
                             source.transcodingUrl?.let(api::createUrl)
                         }
+                    // Plex servers use synthetic URLs that only resolve through OkHttp. Neither MPV nor the
+                    // ExoPlayer video data source use OkHttp, so give them the real URL. No-op for Jellyfin URLs.
+                    val mediaUrl = PlexJellyfinShim.resolveExternal(rawMediaUrl)
                     if (mediaUrl.isNullOrBlank()) {
                         _state.update {
                             it.copy(
@@ -761,9 +765,10 @@ class PlaybackViewModel
                                 var flags = 0
                                 if (it.isForced) flags = flags.or(C.SELECTION_FLAG_FORCED)
                                 if (it.isDefault) flags = flags.or(C.SELECTION_FLAG_DEFAULT)
+                                val subtitleUrl = api.createUrl(deliveryUrl)
                                 MediaItem.SubtitleConfiguration
                                     .Builder(
-                                        api.createUrl(deliveryUrl).toUri(),
+                                        PlexJellyfinShim.resolveExternal(subtitleUrl)!!.toUri(),
                                     ).setId("e:${it.index}")
                                     .setMimeType(subtitleMimeTypes[it.codec])
                                     .setLanguage(it.language)

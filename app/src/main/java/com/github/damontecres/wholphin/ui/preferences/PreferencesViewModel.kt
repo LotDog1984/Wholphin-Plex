@@ -11,6 +11,7 @@ import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.plex.PlexUrls
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -99,6 +100,8 @@ class PreferencesViewModel
                     val serverVersion = it?.serverVersion
                     serverVersion to
                         when {
+                            // Plex servers report a fixed compatibility version, so Jellyfin version checks don't apply
+                            it != null && PlexUrls.isPlexUrl(it.url) -> ServerVersionSupported.SUPPORTED
                             serverVersion == null -> ServerVersionSupported.NOT_SUPPORTED
                             serverVersion < WholphinApplication.minimumServerVersion -> ServerVersionSupported.NOT_SUPPORTED
                             serverVersion < WholphinApplication.newMinimumServerVersion -> ServerVersionSupported.NOT_SUPPORTED_IN_FUTURE

@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
+import com.github.damontecres.wholphin.plex.PlexUrls
 import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -79,6 +80,11 @@ class ServerEventListener
         }
 
         fun subscribeToWebSocket() {
+            if (PlexUrls.isPlexUrl(api.baseUrl)) {
+                // Plex servers do not have a Jellyfin compatible WebSocket
+                listenJob?.cancel()
+                return
+            }
             Timber.v("Subscribing to WebSocket")
             listenJob?.cancel()
             listenJob =

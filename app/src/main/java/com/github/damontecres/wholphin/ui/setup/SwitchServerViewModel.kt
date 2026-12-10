@@ -13,6 +13,7 @@ import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
+import com.github.damontecres.wholphin.plex.PlexUrls
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
 import com.github.damontecres.wholphin.ui.launchIO
@@ -92,7 +93,10 @@ class SwitchServerViewModel
             result: ServerConnectionStatus,
         ) {
             val supported =
-                if (result is ServerConnectionStatus.Success) {
+                if (PlexUrls.isPlexUrl(server.url) && result is ServerConnectionStatus.Success) {
+                    // Plex servers are translated by the app, so their reported version is not meaningful
+                    ServerVersionSupported.SUPPORTED
+                } else if (result is ServerConnectionStatus.Success) {
                     val serverVersion =
                         result.systemInfo.version?.let { ServerVersion.fromString(it) }
                     if (serverVersion == null || serverVersion < WholphinApplication.minimumServerVersion) {

@@ -7,6 +7,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.MostRecentServerProvider
 import com.github.damontecres.wholphin.data.MostRecentServerSharedPreferences
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.plex.PlexJellyfinShim
 import com.github.damontecres.wholphin.services.SeerrApi
 import com.github.damontecres.wholphin.util.CoroutineContextApiClientFactory
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -91,11 +92,13 @@ object AppModule {
     @StandardOkHttpClient
     @Provides
     @Singleton
-    fun okHttpClient() =
+    fun okHttpClient(plexJellyfinShim: PlexJellyfinShim) =
         OkHttpClient
             .Builder()
             .apply {
                 // TODO user agent, timeouts, logging, etc
+                // Must be first so Plex requests are handled before anything else
+                addInterceptor(plexJellyfinShim)
             }.build()
 
     @AuthOkHttpClient
@@ -206,4 +209,18 @@ object DeviceModule {
     fun deviceInfo(
         @ApplicationContext context: Context,
     ): DeviceInfo = androidDevice(context)
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object PlexModule {
+    /**
+     * Translates requests for Plex servers into Plex API calls, see [PlexJellyfinShim]
+     */
+    @Provides
+    @Singleton
+    fun plexJellyfinShim(
+        @ApplicationContext context: Context,
+        deviceInfo: DeviceInfo,
+    ): PlexJellyfinShim = PlexJellyfinShim(context, deviceInfo.id, deviceInfo.name)
 }

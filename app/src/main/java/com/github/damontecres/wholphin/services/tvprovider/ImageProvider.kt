@@ -8,6 +8,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.github.damontecres.wholphin.BuildConfig
+import com.github.damontecres.wholphin.plex.PlexJellyfinShim
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import timber.log.Timber
 import java.io.IOException
 
 class ImageProvider : ContentProvider() {
@@ -49,7 +55,30 @@ class ImageProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
     ) = 0
 
-    private val okHttpClient = OkHttpClient()
+    private val okHttpClient by lazy {
+        OkHttpClient
+            .Builder()
+            .apply {
+                // Plex servers use synthetic URLs which need to be translated
+                context?.applicationContext?.let { appContext ->
+                    try {
+                        addInterceptor(
+                            EntryPointAccessors
+                                .fromApplication(appContext, PlexShimEntryPoint::class.java)
+                                .plexJellyfinShim(),
+                        )
+                    } catch (ex: Exception) {
+                        Timber.w(ex, "Could not get Plex shim")
+                    }
+                }
+            }.build()
+    }
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface PlexShimEntryPoint {
+        fun plexJellyfinShim(): PlexJellyfinShim
+    }
 
     suspend fun loadBitmap(url: String): Bitmap? =
         withContext(Dispatchers.IO) {
