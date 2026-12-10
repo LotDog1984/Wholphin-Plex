@@ -69,6 +69,9 @@ enum class SeerrAuthMethod {
     LOCAL,
     JELLYFIN,
     API_KEY,
+
+    /** Sign in with the Plex account of the current Plex server, the password is the plex.tv account token */
+    PLEX,
 }
 
 /**

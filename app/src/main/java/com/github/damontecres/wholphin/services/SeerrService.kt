@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.services
 
+import com.github.damontecres.wholphin.plex.PlexIds
 import com.github.damontecres.wholphin.api.seerr.SeerrApiClient
 import com.github.damontecres.wholphin.api.seerr.model.CreditCast
 import com.github.damontecres.wholphin.api.seerr.model.CreditCrew
@@ -499,8 +500,15 @@ class SeerrService
             )
     }
 
+/**
+ * The library item id for a Seerr title: the Jellyfin item, or for a Seerr connected to Plex,
+ * the Plex item mapped to the id the app uses for Plex items
+ */
 val MediaInfo.jellyfinId: UUID?
-    get() = jellyfinMediaId4k?.toUUIDOrNull() ?: jellyfinMediaId?.toUUIDOrNull()
+    get() =
+        jellyfinMediaId4k?.toUUIDOrNull()
+            ?: jellyfinMediaId?.toUUIDOrNull()
+            ?: (ratingKey4k ?: ratingKey)?.toLongOrNull()?.let { PlexIds.item(it) }
 
 val MediaInfo.jellyfinIdAsString: String?
-    get() = jellyfinMediaId4k ?: jellyfinMediaId
+    get() = jellyfinMediaId4k ?: jellyfinMediaId ?: ratingKey4k ?: ratingKey

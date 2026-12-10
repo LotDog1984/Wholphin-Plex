@@ -45,6 +45,8 @@ fun AddSeerrServerApiKey(
     onSubmit: (url: String, apiKey: String) -> Unit,
     status: LoadingState,
     modifier: Modifier = Modifier,
+    // false for sign in methods that only need the address, eg the Plex account
+    askApiKey: Boolean = true,
 ) {
     var error by remember(status) { mutableStateOf((status as? LoadingState.Error)?.localizedMessage) }
     Column(
@@ -61,14 +63,14 @@ fun AddSeerrServerApiKey(
         val focusRequester = remember { FocusRequester() }
         val passwordFocusRequester = remember { FocusRequester() }
         LaunchedEffect(Unit) {
-            if (initialUrl.isBlank()) {
+            if (initialUrl.isBlank() || !askApiKey) {
                 focusRequester.tryRequestFocus()
             } else {
                 passwordFocusRequester.tryRequestFocus()
             }
         }
         Text(
-            text = stringResource(R.string.enter_url_api_key),
+            text = stringResource(if (askApiKey) R.string.enter_url_api_key else R.string.seerr_plex_enter_url),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
@@ -96,20 +98,21 @@ fun AddSeerrServerApiKey(
                     KeyboardOptions(
                         capitalization = KeyboardCapitalization.None,
                         autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Next,
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = if (askApiKey) ImeAction.Next else ImeAction.Go,
                     ),
                 keyboardActions =
                     KeyboardActions(
                         onNext = {
                             passwordFocusRequester.tryRequestFocus()
                         },
+                        onGo = { onSubmit.invoke(url, apiKey) },
                     ),
                 isInputValid = { true },
                 modifier = Modifier.focusRequester(focusRequester),
             )
         }
-        Row(
+        if (askApiKey) Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
@@ -151,7 +154,7 @@ fun AddSeerrServerApiKey(
         TextButton(
             stringRes = R.string.submit,
             onClick = { onSubmit.invoke(url, apiKey) },
-            enabled = error.isNullOrBlank() && url.isNotNullOrBlank() && apiKey.isNotNullOrBlank(),
+            enabled = error.isNullOrBlank() && url.isNotNullOrBlank() && (!askApiKey || apiKey.isNotNullOrBlank()),
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
     }

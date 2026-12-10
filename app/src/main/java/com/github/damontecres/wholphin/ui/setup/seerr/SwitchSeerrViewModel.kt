@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.setup.seerr
 
+import com.github.damontecres.wholphin.plex.PlexAccounts
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,6 +37,10 @@ class SwitchSeerrViewModel
         val currentUser = serverRepository.currentUserFlow
         val currentSeerrServer = seerrServerRepository.currentServer
 
+        /** Seerr can use the Plex account sign in when the current server is a Plex server */
+        val plexSignInAvailable: Boolean
+            get() = PlexAccounts.accountToken(serverRepository.currentServer?.url) != null
+
         private val _state = MutableStateFlow<SwitchSeerrState>(SwitchSeerrState())
         val state: StateFlow<SwitchSeerrState> = _state
 
@@ -66,6 +71,24 @@ class SwitchSeerrViewModel
         ) {
             viewModelScope.launchIO {
                 _state.update { it.copy(serverConnectionStatus = LoadingState.Loading) }
+                // For a Plex sign in, the "password" is the Plex account token of the current server
+                val passwordOrApiKey =
+                    if (authMethod == SeerrAuthMethod.PLEX) {
+                        PlexAccounts.accountToken(serverRepository.currentServer?.url) ?: run {
+                            _state.update {
+                                it.copy(serverConnectionStatus = LoadingState.Error(context.getString(R.string.seerr_plex_not_available)))
+                            }
+                            return@launchIO
+                        }
+                    } else {
+                        passwordOrApiKey
+                    }
+                val username =
+                    if (authMethod == SeerrAuthMethod.PLEX) {
+                        serverRepository.currentUser?.name ?: username
+                    } else {
+                        username
+                    }
                 val urls =
                     try {
                         createUrls(url)
@@ -114,6 +137,7 @@ class SwitchSeerrViewModel
                     when (authMethod) {
                         SeerrAuthMethod.LOCAL,
                         SeerrAuthMethod.JELLYFIN,
+                        SeerrAuthMethod.PLEX,
                         -> {
                             seerrServerRepository.addAndChangeServer(
                                 url.toString(),

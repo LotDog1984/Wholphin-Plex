@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.services
 
 import com.github.damontecres.wholphin.api.seerr.SeerrApiClient
 import com.github.damontecres.wholphin.api.seerr.model.AuthJellyfinPostRequest
+import com.github.damontecres.wholphin.api.seerr.model.AuthPlexPostRequest
 import com.github.damontecres.wholphin.api.seerr.model.AuthLocalPostRequest
 import com.github.damontecres.wholphin.api.seerr.model.PublicSettings
 import com.github.damontecres.wholphin.api.seerr.model.User
@@ -359,6 +360,11 @@ suspend fun seerrLogin(
         }
 
         SeerrAuthMethod.API_KEY -> {
+            client.usersApi.authMeGet()
+        }
+
+        SeerrAuthMethod.PLEX -> {
+            client.authApi.authPlexPost(AuthPlexPostRequest(authToken = password ?: ""))
             client.usersApi.authMeGet()
         }
     }

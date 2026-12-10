@@ -64,6 +64,7 @@ fun rememberSeerrDialogBody(
         when (user.authMethod) {
             SeerrAuthMethod.LOCAL,
             SeerrAuthMethod.JELLYFIN,
+            SeerrAuthMethod.PLEX,
             -> user.username ?: stringResource(R.string.unknown)
 
             SeerrAuthMethod.API_KEY -> stringResource(R.string.api_key)
@@ -72,6 +73,7 @@ fun rememberSeerrDialogBody(
         when (user.authMethod) {
             SeerrAuthMethod.LOCAL -> R.string.seerr_local_user
             SeerrAuthMethod.JELLYFIN -> R.string.seerr_jellyfin_user
+            SeerrAuthMethod.PLEX -> R.string.seerr_plex_user
             SeerrAuthMethod.API_KEY -> 0
         }.let {
             if (it != 0) " (${stringResource(it)})" else ""

@@ -93,6 +93,7 @@ fun SeerrDialog(
                     AddSeerServerDialog(
                         initialUrl = state.initialUrl,
                         currentUsername = currentUser?.name,
+                        plexSignInAvailable = seerrVm.plexSignInAvailable,
                         status = state.serverConnectionStatus,
                         onSubmit = seerrVm::submitServer,
                         onResetStatus = seerrVm::resetStatus,
@@ -157,6 +158,7 @@ fun AddSeerServerDialog(
     currentUsername: String?,
     initialUrl: String?,
     status: LoadingState,
+    plexSignInAvailable: Boolean = false,
     onSubmit: (url: String, username: String, passwordOrApiKey: String, method: SeerrAuthMethod) -> Unit,
     onResetStatus: () -> Unit,
     onDismissRequest: () -> Unit,
@@ -202,8 +204,25 @@ fun AddSeerServerDialog(
             }
         }
 
+        SeerrAuthMethod.PLEX -> {
+            BasicDialog(
+                onDismissRequest = { authMethod = null },
+            ) {
+                AddSeerrServerApiKey(
+                    initialUrl = initialUrl ?: "",
+                    onSubmit = { url, _ ->
+                        onSubmit.invoke(url, currentUsername ?: "", "", SeerrAuthMethod.PLEX)
+                    },
+                    status = status,
+                    askApiKey = false,
+                    modifier = Modifier.widthIn(min = 320.dp),
+                )
+            }
+        }
+
         null -> {
             ChooseSeerrLoginType(
+                plexSignInAvailable = plexSignInAvailable,
                 onDismissRequest = onDismissRequest,
                 onChoose = {
                     onResetStatus.invoke()
@@ -216,6 +235,7 @@ fun AddSeerServerDialog(
 
 @Composable
 fun ChooseSeerrLoginType(
+    plexSignInAvailable: Boolean = false,
     onDismissRequest: () -> Unit,
     onChoose: (SeerrAuthMethod) -> Unit,
 ) {
@@ -224,7 +244,15 @@ fun ChooseSeerrLoginType(
             fromLongClick = false,
             title = stringResource(R.string.seerr_login),
             items =
-                listOf(
+                listOfNotNull(
+                    if (plexSignInAvailable) {
+                        DialogItem(
+                            text = stringResource(R.string.seerr_plex_user),
+                            onClick = { onChoose.invoke(SeerrAuthMethod.PLEX) },
+                        )
+                    } else {
+                        null
+                    },
                     DialogItem(
                         text = stringResource(R.string.api_key),
                         onClick = { onChoose.invoke(SeerrAuthMethod.API_KEY) },
