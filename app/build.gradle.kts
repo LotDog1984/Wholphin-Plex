@@ -34,7 +34,7 @@ val av1ModuleExists =
 val mpvModuleExists =
     providers.provider { project.file("libs/wholphin-mpv-release.aar").exists() }
 val extensionsRepoActive =
-    providers.provider { project.hasProperty("WholphinExtensionsUsername") }
+    providers.provider { !project.findProperty("WholphinExtensionsUsername")?.toString().isNullOrBlank() }
 
 // See https://issuetracker.google.com/issues/402800800
 val isBuildingBundle =
@@ -74,7 +74,8 @@ configure<ApplicationExtension> {
     }
 
     defaultConfig {
-        applicationId = "com.github.damontecres.wholphin"
+        // Own app ID so this Plex build installs alongside official Wholphin
+        applicationId = "com.github.damontecres.wholphin.plex"
         minSdk = libs.versions.minSdk.getInt()
         targetSdk = libs.versions.targetSdk.getInt()
         versionCode = gitTags.trim().lines().size
