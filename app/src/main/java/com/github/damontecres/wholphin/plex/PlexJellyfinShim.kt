@@ -284,7 +284,47 @@ class PlexJellyfinShim(
             items: List<BaseItemDto>,
             total: Int,
             start: Int,
-        ) = ok(BaseItemDtoQueryResult.serializer(), BaseItemDtoQueryResult(items, total, start))
+        ) = ok(BaseItemDtoQueryResult.serializer(), BaseItemDtoQueryResult(withMediaSources(items), total, start))
+
+        /**
+         * Plex lists (eg a season's episodes) don't include the audio/video/subtitle streams. When the app asks for
+         * media sources, fetch the full details of the playable items in one batch request so labels like the
+         * audio track can be shown.
+         */
+        fun withMediaSources(items: List<BaseItemDto>): List<BaseItemDto> {
+            val fields = qList("fields")
+            if (fields.none { it.equals("MediaSources", true) || it.equals("MediaStreams", true) }) return items
+            val keys =
+                items
+                    .filter { it.mediaSources == null && it.type in PLAYABLE_TYPES }
+                    .mapNotNull { dto -> PlexIds.decode(dto.id.toString())?.takeIf { it.kind == PlexIds.Kind.ITEM }?.value }
+                    .distinct()
+            if (keys.isEmpty()) return items
+            val metas =
+                keys.chunked(50).flatMap { chunk ->
+                    try {
+                        get("/library/metadata/${chunk.joinToString(",")}").arr("Metadata")
+                    } catch (ex: PlexHttpException) {
+                        Timber.w("Plex: could not get media details for %s items: %s", chunk.size, ex.message)
+                        emptyList()
+                    }
+                }
+            val byKey = metas.associateBy { it.long("ratingKey") }
+            return items.map { dto ->
+                val key = PlexIds.decode(dto.id.toString())?.takeIf { it.kind == PlexIds.Kind.ITEM }?.value
+                val meta = key?.let { byKey[it] } ?: return@map dto
+                val sources = meta.arr("Media").mapNotNull { PlexPlayback.mediaSourceInfo(meta, it, true, null) }
+                if (sources.isEmpty()) {
+                    dto
+                } else {
+                    dto.copy(
+                        mediaSources = sources,
+                        mediaStreams = sources.first().mediaStreams,
+                        mediaSourceCount = sources.size,
+                    )
+                }
+            }
+        }
 
         fun toDtos(items: List<JsonObject>): List<BaseItemDto> = items.map { mapper.item(it) }
 
@@ -1668,6 +1708,8 @@ class PlexJellyfinShim(
 
     companion object {
         /** The Jellyfin version reported for Plex servers, chosen to enable the expected API behaviors in the app */
+        private val PLAYABLE_TYPES = setOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemKind.VIDEO, BaseItemKind.MUSIC_VIDEO)
+
         const val PLEX_REPORTED_VERSION = "10.11.6"
 
         /** Plex tag IDs are much smaller than this, larger values are hashes of names */

@@ -6,6 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
+import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.sessionApi
@@ -69,6 +70,7 @@ class PlexJellyfinShimTest {
             "/library/metadata/200" to """{"MediaContainer":{"size":1,"Metadata":[$SHOW]}}""",
             "/library/metadata/200/children" to """{"MediaContainer":{"size":1,"Metadata":[$SEASON]}}""",
             "/library/metadata/201/children" to """{"MediaContainer":{"size":2,"Metadata":[$EPISODE1,$EPISODE2]}}""",
+            "/library/metadata/301,302" to """{"MediaContainer":{"size":2,"Metadata":[${withMedia(EPISODE1, 601)},${withMedia(EPISODE2, 602)}]}}""",
             "/library/metadata/200/allLeaves" to """{"MediaContainer":{"size":2,"Metadata":[$EPISODE1,$EPISODE2]}}""",
             "/library/onDeck" to """{"MediaContainer":{"size":1,"Metadata":[$EPISODE2]}}""",
             "/:/timeline" to "",
@@ -192,6 +194,18 @@ class PlexJellyfinShimTest {
             assertEquals(seriesId, episodes.items[0].seriesId)
             assertTrue(episodes.items[0].userData!!.played)
 
+            // Lists only get streams when media sources are asked for, then they're fetched in one batch request
+            assertEquals(null, episodes.items[0].mediaSources)
+            val withSources by api.showApi.getEpisodes(
+                seriesId,
+                seasonId = seasons.items.single().id,
+                fields = listOf(ItemFields.MEDIA_SOURCES),
+            )
+            val audio = withSources.items[1].mediaSources!!.single().mediaStreams!!.single { it.type == MediaStreamType.AUDIO }
+            assertEquals("ac3", audio.codec)
+            assertEquals(6, audio.channels)
+            assertEquals(1, requests.count { it.startsWith("/library/metadata/301,302") })
+
             val nextUp by api.showApi.getNextUp()
             assertEquals("Episode 2", nextUp.items.single().name)
         }
@@ -294,6 +308,16 @@ class PlexJellyfinShimTest {
         private val EPISODE1 =
             """{"ratingKey":"301","type":"episode","title":"Episode 1","index":1,"parentIndex":1,"parentRatingKey":"201","grandparentRatingKey":"200",
             "grandparentTitle":"Test Show","viewCount":1,"duration":1800000}"""
+        /** An episode as returned by a full metadata request, with its media streams */
+        private fun withMedia(
+            episode: String,
+            partId: Int,
+        ) = episode.removeSuffix("}") +
+            ""","Media":[{"id":${partId + 100},"duration":1800000,"videoCodec":"h264","audioCodec":"ac3","container":"mkv",
+            "Part":[{"id":$partId,"key":"/library/parts/$partId/1/file.mkv","duration":1800000,"container":"mkv","Stream":[
+              {"id":${partId * 10},"streamType":1,"codec":"h264","index":0,"width":1920,"height":1080,"default":true},
+              {"id":${partId * 10 + 1},"streamType":2,"codec":"ac3","index":1,"channels":6,"languageCode":"eng","default":true,"selected":true}]}]}]}"""
+
         private val EPISODE2 =
             """{"ratingKey":"302","type":"episode","title":"Episode 2","index":2,"parentIndex":1,"parentRatingKey":"201","grandparentRatingKey":"200",
             "grandparentTitle":"Test Show","duration":1800000}"""
